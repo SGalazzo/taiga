@@ -7,6 +7,8 @@ target_sources(taiga-track PRIVATE
 	media.hpp
 	media_player.cpp
 	media_player.hpp
+	media_stream.cpp
+	media_stream.hpp
 	play.cpp
 	play.hpp
 	recognition.cpp

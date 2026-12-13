@@ -46,6 +46,14 @@ bool streamingDetectionEnabled() {
   return taiga::settingsStore()->value(kStreamingDetectionEnabled, false).toBool();
 }
 
+std::vector<std::string> streamingSites() {
+  return taiga::settingsStore()->stringList(kStreamingSites);
+}
+
+bool streamingSitesOnly() {
+  return taiga::settingsStore()->value(kStreamingSitesOnly, false).toBool();
+}
+
 std::chrono::seconds updateDelay() {
   const std::chrono::seconds delay{taiga::settingsStore()->value(kUpdateDelay, 120).toInt()};
   return std::clamp(delay, kUpdateDelayMin, kUpdateDelayMax);
@@ -83,6 +91,14 @@ void setLibraryFolders(const std::vector<std::string>& folders) {
 
 void setStreamingDetectionEnabled(const bool enabled) {
   taiga::settingsStore()->setValue(kStreamingDetectionEnabled, enabled);
+}
+
+void setStreamingSites(const std::vector<std::string>& sites) {
+  taiga::settingsStore()->setStringList(kStreamingSites, sites);
+}
+
+void setStreamingSitesOnly(const bool enabled) {
+  taiga::settingsStore()->setValue(kStreamingSitesOnly, enabled);
 }
 
 void setUpdateDelay(const std::chrono::seconds delay) {
