@@ -223,9 +223,8 @@ const QueueItem* Queue::currentItem() const {
 
   // Items that failed go after the others, so that one rejected change does not hold up the
   // rest of the queue. It is retried once nothing else is waiting.
-  const auto it = std::ranges::min_element(items_, {}, [](const QueueItem& item) {
-    return std::pair{item.retryCount, item.time};
-  });
+  const auto it = std::ranges::min_element(
+      items_, {}, [](const QueueItem& item) { return std::pair{item.retryCount, item.time}; });
   return &(*it);
 }
 
