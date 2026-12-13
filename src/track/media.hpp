@@ -22,6 +22,7 @@
 #include <QTimer>
 #include <anisthesia.hpp>
 #include <chrono>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -42,8 +43,13 @@ struct DetectedMedia {
   std::optional<std::string> file;
 };
 
+// Returns whether the episode resolved from a window may be detected. It may also identify the
+// episode.
+using MediaFilter = std::function<bool(const PlayerWindow& window, Episode& episode)>;
+
 std::optional<DetectedMedia> detectMedia(std::vector<PlayerWindow> windows,
-                                         const void* previousHandle);
+                                         const void* previousHandle,
+                                         const MediaFilter& filter = {});
 
 class Detection final : public QObject {
   Q_OBJECT
@@ -77,6 +83,8 @@ private:
   void reset();
 
   bool hasEpisodeChanged(const Episode& episode) const;
+  bool acceptBrowserPage(const PlayerWindow& window, Episode& episode,
+                         const std::vector<std::string>& sites) const;
 
   std::optional<Episode> currentEpisode_;
   std::optional<media_t> currentMedia_;

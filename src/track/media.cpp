@@ -31,6 +31,7 @@
 #include "taiga/settings_store.hpp"
 #include "track/episode.hpp"
 #include "track/media_player.hpp"
+#include "track/media_stream.hpp"
 #include "track/recognition.hpp"
 #include "track/settings.hpp"
 
@@ -115,7 +116,7 @@ std::optional<ResolvedMedia> resolveMedia(const MediaFields& fields) {
 }  // namespace
 
 std::optional<DetectedMedia> detectMedia(std::vector<PlayerWindow> windows,
-                                         const void* previousHandle) {
+                                         const void* previousHandle, const MediaFilter& filter) {
   if (previousHandle) {
     std::ranges::stable_partition(windows, [previousHandle](const PlayerWindow& window) {
       return window.handle == previousHandle;
@@ -125,6 +126,7 @@ std::optional<DetectedMedia> detectMedia(std::vector<PlayerWindow> windows,
   for (auto& window : windows) {
     auto resolved = resolveMedia(extractMediaFields(window.media));
     if (!resolved) continue;
+    if (filter && !filter(window, resolved->episode)) continue;
 
     return DetectedMedia{
         .window = std::move(window),
@@ -189,8 +191,9 @@ void Detection::poll() {
   const auto players = getEnabledPlayers(players_, settings::disabledPlayers(),
                                          settings::streamingDetectionEnabled());
 
-  static const auto mediaProc = [](const anisthesia::MediaInfo&) {
-    return true;  // Accept all media
+  static const auto mediaProc = [](const anisthesia::MediaInfo& information) {
+    // Titles of a web browser's other tabs are not needed.
+    return information.type != anisthesia::MediaInfoType::Tab;
   };
 
   std::vector<anisthesia::win::Result> results;
@@ -199,16 +202,34 @@ void Detection::poll() {
     return;
   }
 
+  std::erase_if(results, [](const anisthesia::win::Result& result) {
+    return result.player.type == anisthesia::PlayerType::WebBrowser &&
+           isPrivateBrowserWindow(QString::fromStdWString(result.window.text).toStdString());
+  });
+
   auto windows = results | std::views::transform(toPlayerWindow) | std::ranges::to<std::vector>();
+
+  // An empty list would hide every page, so it counts as not set.
+  const auto sites =
+      settings::streamingSitesOnly() ? settings::streamingSites() : std::vector<std::string>{};
+  const auto filter = [this, &sites](const PlayerWindow& window, Episode& episode) {
+    if (window.player.type != anisthesia::PlayerType::WebBrowser) return true;
+    return acceptBrowserPage(window, episode, sites);
+  };
 
   // The previous window stays detected only if its episode was identified
   const void* previousHandle = isMediaIdentified() ? currentWindowHandle_ : nullptr;
-  auto detected = detectMedia(std::move(windows), previousHandle);
+  auto detected = detectMedia(std::move(windows), previousHandle, filter);
 
   if (!detected) {
     reset();
     return;
   }
+
+  // Only the page title is kept.
+  std::erase_if(detected->window.media.information, [](const anisthesia::MediaInfo& information) {
+    return information.type == anisthesia::MediaInfoType::Url;
+  });
 
   currentPlayer_ = std::move(detected->window.player);
   currentMedia_ = std::move(detected->window.media);
@@ -224,6 +245,29 @@ void Detection::poll() {
     emit currentEpisodeChanged(episode);
   }
 #endif
+}
+
+// Web browsers show all kinds of pages, so only episodes of a known anime are detected there,
+// unless the user has limited detection to their streaming sites.
+bool Detection::acceptBrowserPage(const PlayerWindow& window, Episode& episode,
+                                  const std::vector<std::string>& sites) const {
+  // Pages without an episode number are too likely to be something else (e.g. an article).
+  if (!episode.episodeNumberRange()) return false;
+
+  if (sites.empty()) {
+    episode.setAnimeId(track::recognition::identify(episode));
+    return episode.animeId() != anime::kUnknownId;
+  }
+
+  const auto url = extractMediaFields(window.media).url;
+  if (url.empty()) {
+    // The address is not always available (e.g. in full screen), so keep the episode that was
+    // already accepted in this window.
+    episode.setAnimeId(track::recognition::identify(episode));
+    return window.handle == currentWindowHandle_ && !hasEpisodeChanged(episode);
+  }
+
+  return isStreamingSiteUrl(url, sites);
 }
 
 bool Detection::isMediaIdentified() const {

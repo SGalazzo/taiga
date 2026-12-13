@@ -19,6 +19,7 @@
 
 #include <QCheckBox>
 #include <QGroupBox>
+#include <QPlainTextEdit>
 #include <anisthesia.hpp>
 
 #include "gui/settings/settings_player_list.hpp"
@@ -31,16 +32,36 @@ SettingsPageStreaming::SettingsPageStreaming(Ui::SettingsDialog* ui, QDialog* di
     : SettingsPage(ui, dialog) {
   connect(ui_->streamingEnabledCheckBox, &QCheckBox::toggled, ui_->streamingBrowsersGroupBox,
           &QWidget::setEnabled);
+  connect(ui_->streamingEnabledCheckBox, &QCheckBox::toggled, ui_->streamingSitesGroupBox,
+          &QWidget::setEnabled);
+  connect(ui_->streamingSitesOnlyCheckBox, &QCheckBox::toggled, ui_->streamingSitesEdit,
+          &QWidget::setEnabled);
 }
 
 void SettingsPageStreaming::load() {
   ui_->streamingEnabledCheckBox->setChecked(track::settings::streamingDetectionEnabled());
   loadPlayerList(ui_->streamingBrowsersList, anisthesia::PlayerType::WebBrowser);
+  ui_->streamingSitesOnlyCheckBox->setChecked(track::settings::streamingSitesOnly());
+
+  QStringList sites;
+  for (const auto& site : track::settings::streamingSites()) {
+    sites.append(QString::fromStdString(site));
+  }
+  ui_->streamingSitesEdit->setPlainText(sites.join(u'\n'));
 }
 
 void SettingsPageStreaming::apply() const {
   track::settings::setStreamingDetectionEnabled(ui_->streamingEnabledCheckBox->isChecked());
   savePlayerList(ui_->streamingBrowsersList, anisthesia::PlayerType::WebBrowser);
+
+  std::vector<std::string> sites;
+  for (const auto& line : ui_->streamingSitesEdit->toPlainText().split(u'\n')) {
+    if (const auto site = line.trimmed(); !site.isEmpty()) sites.push_back(site.toStdString());
+  }
+  // Limiting detection to no sites at all would turn it off, which is not what the option is for.
+  track::settings::setStreamingSitesOnly(ui_->streamingSitesOnlyCheckBox->isChecked() &&
+                                         !sites.empty());
+  track::settings::setStreamingSites(sites);
 }
 
 }  // namespace gui

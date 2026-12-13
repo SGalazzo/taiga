@@ -152,6 +152,21 @@ private slots:
     QCOMPARE(detected->window.handle, handle(0));
   }
 
+  void filteredWindowsAreSkipped() {
+    const auto filter = [this](const PlayerWindow& window, track::Episode&) {
+      return window.handle != handle(0);
+    };
+    const auto detected = track::media::detectMedia(
+        {
+            makeWindow(handle(0), {{MediaInfoType::Title, "First - 01"}}),
+            makeWindow(handle(1), {{MediaInfoType::Title, "Second - 02"}}),
+        },
+        handle(0), filter);
+    if (!detected) QFAIL("Nothing detected");
+
+    QCOMPARE(detected->window.handle, handle(1));
+  }
+
   void nothingPlaying() {
     QVERIFY(!track::media::detectMedia({}, nullptr));
     QVERIFY(!track::media::detectMedia({makeWindow(handle(0), {})}, nullptr));
